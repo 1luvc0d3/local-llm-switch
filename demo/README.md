@@ -40,11 +40,13 @@ When the app's interface changes, re-record: the takes are the app's current vie
 
 ## Publishing
 
-The README shows `docs/demo-poster.jpg` linking to `docs/demo.mp4`, a smaller copy of the video
-(GitHub serves repository files up to 100 MB, and READMEs can't play them inline). After
-re-recording, refresh it:
+The README embeds the video as a GitHub attachment (a `github.com/user-attachments/assets/...`
+link on its own line, which GitHub renders as a player). To update it after re-recording, make
+a copy under GitHub's 10 MB attachment limit:
 
 ```bash
 ffmpeg -y -i demo/.out/local-llm-switch-demo.mp4 -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p \
-  -c:a aac -b:a 128k -movflags +faststart docs/demo.mp4
+  -c:a aac -b:a 128k -movflags +faststart /tmp/local-llm-switch-demo.mp4
 ```
+
+then drag it into any comment or file editor on github.com and swap the new link into the README.

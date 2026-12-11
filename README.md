@@ -2,7 +2,7 @@
 
 Run open-weight LLMs on an Apple Silicon Mac with [Ollama](https://ollama.com), and control them from a small Mac app: install what's missing, download models, load and unload them, and shut everything down to get your memory back.
 
-[![Watch the 1-minute demo](docs/demo-poster.jpg)](docs/demo.mp4)
+https://github.com/user-attachments/assets/c92ebcb9-44dc-41ee-a461-65804d8c88e8
 
 *The demo shows the real app's interface driven by a script; nothing was installed or downloaded to make it. Recorded with [`demo/`](demo/README.md).*
 
