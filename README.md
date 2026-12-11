@@ -56,7 +56,7 @@ cd macos && swift test                 # unit tests (status parsing, setup steps
 VERSION=1.2.0 BUNDLE_ID=com.example.llmswitch ./scripts/build-app.sh
 ```
 
-Pushing a tag like `v0.1.0` makes the GitHub Actions workflow build the zip and attach it to a release.
+Releases are automated: release-please keeps a release PR open from the merged PR titles, and merging it builds the zip and attaches it to the GitHub release.
 
 ### Settings
 

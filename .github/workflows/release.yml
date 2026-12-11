@@ -1,0 +1,64 @@
+# Release pipeline.
+#
+# On every push to main, release-please keeps a "chore(main): release X.Y.Z" PR up to date from
+# the Conventional Commit titles merged since the last release (feat: -> minor, fix:/perf: ->
+# patch, ! -> major). It bumps version.txt and CHANGELOG.md. Merging that PR tags the release and
+# creates the GitHub release; the build job then attaches the app zip to it.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+    steps:
+      # A fine-grained PAT (this repo only; Contents, Pull requests and Workflows: read & write),
+      # not GITHUB_TOKEN: PRs made with GITHUB_TOKEN don't trigger pull_request workflows, so the
+      # release PR would never get its required checks. If it expires this step fails: rotate
+      # RELEASE_PLEASE_TOKEN.
+      - id: rp
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: macos-15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Unit tests
+        working-directory: macos
+        run: swift test
+
+      - name: Build app
+        run: ./scripts/build-app.sh
+
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "dist/LocalLLMSwitch-$VERSION.zip"
