@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local LLM Switch</title>
+<meta name="claude:search" content="A one-window Mac app that sets up and controls a local LLM server: it checks for Homebrew, Ollama, its background service, models, OrbStack and Open WebUI, and installs whatever is missing. A big round power button turns the model server on and off, a memory meter shows what the models use, and each model can be downloaded, loaded into memory or unloaded. Similar to a menu bar utility or control panel for Ollama.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "menu-bar"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet utility, one job: give the memory back or take it; set itself up first if needed.
+   IDEA: a wall power switch with a meter beside it, and an installer's checklist under it.
+   PICTURE: the big round power button, lit sky-blue when the model server is up.
+   COLOUR and TYPE: sky #4fb3e8 field, ink #10223a, orange only for pressure and failures; Outfit + Inter.
+   LAYOUT: one narrow column: switch, setup checklist, task console, memory meter, models, Open WebUI, settings. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f8fb,#0b1726);--card:light-dark(#fff,#12233a);--ink:light-dark(#10223a,#e8f0f8);--mute:light-dark(#5a6b80,#93a6bc);--line:light-dark(#dde6ee,#20344f);--sky:#4fb3e8;--hot:#ff7a1a;--ok:light-dark(#1f8a5b,#5fd39a);--off:light-dark(#c9d3dd,#2a3d57)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+h1,h2{font-family:Outfit,system-ui,sans-serif;font-weight:600;margin:0}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:36px;padding:0 14px;app-region:no-drag;white-space:nowrap}
+button.pri{background:var(--sky);border-color:var(--sky);color:#0b1726;font-weight:600}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+input[type=text]{font:inherit;font-size:16px;min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;flex:1;-webkit-user-select:text;user-select:text}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{app-region:drag;height:44px;display:flex;align-items:center;justify-content:center;font:600 13px Outfit,sans-serif;color:var(--mute)}
+.hero{display:grid;justify-items:center;gap:14px;padding:8px 20px 22px}
+.pwr{width:168px;height:168px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;background:var(--off);color:#fff;box-shadow:inset 0 -6px 0 rgba(0,0,0,.12),0 10px 30px rgba(16,34,58,.18);transition:background .25s,box-shadow .25s}
+.pwr svg{width:72px;height:72px}
+.pwr.on{background:var(--sky);box-shadow:inset 0 -6px 0 rgba(0,0,0,.12),0 0 0 10px color-mix(in srgb,var(--sky) 22%,transparent),0 12px 34px rgba(79,179,232,.45)}
+.pwr.wait{animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+.state{font:600 26px/1.1 Outfit,sans-serif;text-align:center}
+.sub{color:var(--mute);text-align:center;min-height:22px;max-width:340px}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 16px 12px;padding:14px 16px}
+.card[hidden]{display:none}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+h2{font-size:15px;margin-bottom:8px}
+.meter,.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;display:flex}
+.meter i,.bar i{display:block;height:100%}
+.bar i{background:var(--sky);transition:width .3s}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:8px}
+.legend b{color:var(--ink);font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.model,.step{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.model:first-child,.step:first-child{border-top:0}
+.model .n,.step .n{flex:1}
+.n b{font-weight:500;overflow-wrap:anywhere}
+.n small{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.model .s{color:var(--mute);font-size:13px;white-space:nowrap}
+.tag{font-size:12px;font-weight:600;color:#0b1726;background:var(--sky);border-radius:20px;padding:1px 8px;white-space:nowrap}
+.tag.hot{background:var(--hot)}
+.ico{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff;background:var(--off)}
+.ico.ok{background:var(--ok)}.ico.missing,.ico.old{background:var(--hot)}
+.empty{color:var(--mute);font-size:14px}
+.sec{font-size:12px;color:var(--mute);font-weight:600;margin:12px 0 2px}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+summary::-webkit-details-marker{display:none}
+summary h2{margin:0}
+summary .more{color:var(--mute);font-size:13px}
+details[open] summary{margin-bottom:6px}
+label.chk{display:flex;gap:10px;align-items:center;cursor:pointer}
+label.chk input{width:18px;height:18px;accent-color:var(--sky)}
+.log{color:var(--mute);font-size:13px;margin:4px 20px 18px;min-height:20px}
+.log.err{color:var(--hot)}
+pre.con{margin:10px 0 0;max-height:170px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.jnote{font-size:13px;color:var(--mute);margin-top:6px}
+.jnote.err{color:var(--hot)}
+.add{display:flex;gap:8px;margin-top:10px}
+
+.ask{position:fixed;inset:0;background:rgba(11,23,38,.55);display:grid;place-items:center;padding:20px;z-index:10}
+.ask[hidden]{display:none}
+.ask .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:340px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.ask h2{font-size:19px;margin-bottom:6px}
+.ask p{margin:0 0 6px;color:var(--mute);font-size:14px}
+.ask .row{justify-content:flex-end;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="top">Local LLM</div>
+<section class="hero">
+  <button class="pwr" id="pwr" aria-label="Turn Ollama on or off" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>
+  </button>
+  <div class="state" id="state">Checking…</div>
+  <div class="sub" id="sub"></div>
+  <div id="gate"></div>
+</section>
+
+<section class="card" id="setupCard" hidden>
+  <details id="setupD">
+    <summary><h2>Setup</h2><span class="more" id="setupSum">Checking…</span></summary>
+    <div id="steps"></div>
+  </details>
+</section>
+
+<section class="card" id="jobCard" hidden>
+  <div class="row"><h2 style="margin:0" id="jTitle">Task</h2><div class="row" style="gap:8px"><button id="jAlt" hidden>Run in Terminal instead</button><button id="jBtn">Cancel</button></div></div>
+  <div class="bar" id="jBar" style="margin-top:10px" hidden><i style="width:0"></i></div>
+  <div class="jnote" id="jNote"></div>
+  <pre class="con" id="jLog"></pre>
+</section>
+
+<section class="card">
+  <h2>Mac memory</h2>
+  <div class="meter" id="meter"></div>
+  <div class="legend" id="legend"><span>Waiting for first reading…</span></div>
+</section>
+
+<section class="card">
+  <div class="row"><h2>Models</h2><button id="unload" disabled>Unload all</button></div>
+  <div id="models"><div class="empty">Turn Ollama on to see models.</div></div>
+  <div class="add"><input type="text" id="pullName" placeholder="Download another model, e.g. gemma4:e4b" aria-label="Model to download" autocomplete="off" spellcheck="false"><button id="pullBtn" disabled>Download</button></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <div><h2 style="margin:0">Open WebUI</h2><div class="empty" id="wsub">Checking…</div></div>
+    <div class="row" style="gap:8px"><button id="wopen" disabled>Open</button><button id="wtog" disabled>Start</button></div>
+  </div>
+</section>
+
+<section class="card">
+  <label class="chk"><input type="checkbox" id="login" disabled> Start Ollama when I log in</label>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="offui" checked> Turning off also stops Open WebUI</label>
+</section>
+<div class="log" id="log"></div>
+
+<div class="ask" id="ask" hidden role="dialog" aria-modal="true" aria-labelledby="askT">
+  <div class="box">
+    <h2 id="askT">Stop OrbStack too?</h2>
+    <p>OrbStack keeps about 1–2 GB of memory while it runs.</p>
+    <p id="askOthers"></p>
+    <div class="row"><button id="askNo">Keep it running</button><button id="askYes" class="pri">Stop OrbStack</button></div>
+  </div>
+</div>
+
+<script type="module">
+{
+// ---- settings (match setup-local-llm.sh) ----
+const LABEL = "com.local.ollama";
+const HOSTPORT = "127.0.0.1:11434";
+const CONTEXT = 16384, KEEP_ALIVE = "10m", MAX_LOADED = 1;
+const MIN_VER = [0, 14, 0];
+const WEBUI_PORT = 3000;
+const WEBUI_IMAGE = "ghcr.io/open-webui/open-webui:main";
+const MODELS = [
+  { tag: "gemma4:26b", name: "Gemma 4 26B", role: "Daily model: writing, summaries, chat", gb: 15, main: true },
+  { tag: "batiai/qwen3.6-35b:iq3", name: "Qwen 3.6 35B-A3B, 3-bit", role: "Coding model; tight fit, run alone", gb: 15 },
+];
+const BREW_URL = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+const gb = (b) => (b / 1073741824).toFixed(1) + " GB";
+const ENV = `export PATH=/opt/homebrew/bin:/usr/local/bin:$HOME/.orbstack/bin:/usr/bin:/bin:/usr/sbin:/sbin; U=$(id -u); L=${LABEL}; P="$HOME/Library/LaunchAgents/$L.plist"; API=http://${HOSTPORT}; `;
+const STATUS = `
+launchctl print gui/$U/$L >/dev/null 2>&1 && echo LOADED=1 || echo LOADED=0
+launchctl print-disabled gui/$U 2>/dev/null | grep -F "\\"$L\\"" | grep -Eq "=> (true|disabled)" && echo LOGIN=0 || echo LOGIN=1
+[ -f "$P" ] && echo PLIST=1 || echo PLIST=0
+echo "BREW=$(command -v brew)"
+echo "OLLAMA=$(command -v ollama)"
+V=$(curl -s --max-time 1 $API/api/version | grep -Eo '[0-9]+\\.[0-9]+\\.[0-9]+' | head -1)
+[ -z "$V" ] && command -v ollama >/dev/null && V=$(ollama -v 2>&1 | grep -Eo '[0-9]+\\.[0-9]+\\.[0-9]+' | tail -1)
+echo "VER=$V"
+echo "PS=$(curl -s --max-time 1 $API/api/ps | tr -d '\\n')"
+echo "TAGS=$(curl -s --max-time 2 $API/api/tags | tr -d '\\n')"
+echo "MEM=$(memory_pressure -Q 2>/dev/null | grep -Eo '[0-9]+%' | tail -1)"
+echo "TOTAL=$(sysctl -n hw.memsize)"
+echo "DISK=$(df -k "$HOME" | awk 'NR==2{print $4}')"
+{ [ -d /Applications/OrbStack.app ] || [ -d "$HOME/Applications/OrbStack.app" ] || command -v orb >/dev/null; } && echo ORBAPP=1 || echo ORBAPP=0
+if pgrep -xq OrbStack; then
+  echo ORB=1
+  O=$(docker inspect -f '{{.State.Running}}' open-webui 2>&1)
+  case "$O" in true|false) echo "WEBUI=$O";; *"No such"*) echo WEBUI=missing;; *) echo WEBUI=unknown;; esac
+else echo ORB=0; echo WEBUI=vmoff; fi
+`;
+const DOCKER_RUN = `docker run -d -p 127.0.0.1:${WEBUI_PORT}:8080 --add-host=host.docker.internal:host-gateway -e OLLAMA_BASE_URL=http://host.docker.internal:${HOSTPORT.split(":")[1]} -v open-webui:/app/backend/data --name open-webui --restart unless-stopped ${WEBUI_IMAGE}`;
+const WAIT_DOCKER = `open -ga OrbStack; for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done; docker info >/dev/null 2>&1 || { echo "OrbStack's Docker engine didn't come up in 60 s. Open OrbStack once to finish its first-run setup."; exit 1; }`;
+
+let D = null, st = null, busy = false, polling = false, traySig = "";
+let job = null, jobView = null, stepActs = [], setupOpened = false;
+
+const sh = (cmd, o = {}) => D.childProcess.exec(ENV + cmd, { timeout: 20000, ...o });
+const log = (msg, err = false) => { const l = $("#log"); l.textContent = msg; l.className = "log" + (err ? " err" : ""); };
+const parseJ = (s) => { try { return JSON.parse(s); } catch { return null; } };
+const verOk = (v) => { if (!v) return true; const a = v.split(".").map(Number); for (let i = 0; i < 3; i++) { if (a[i] !== MIN_VER[i]) return a[i] > MIN_VER[i]; } return true; };
+
+async function refresh() {
+  if (polling || !D) return;
+  polling = true;
+  try {
+    const r = await sh(STATUS, { timeout: 10000 });
+    const kv = {};
+    for (const line of r.stdout.split("\n")) { const i = line.indexOf("="); if (i > 0) kv[line.slice(0, i)] = line.slice(i + 1); }
+    const ps = parseJ(kv.PS), tags = parseJ(kv.TAGS);
+    st = {
+      loaded: kv.LOADED === "1", login: kv.LOGIN === "1", plist: kv.PLIST === "1",
+      brew: kv.BREW || "", ollama: kv.OLLAMA || "", ver: kv.VER || "",
+      up: !!ps, running: ps?.models || [], installed: tags?.models || [],
+      free: parseInt(kv.MEM) || null, total: +kv.TOTAL || 0, disk: (+kv.DISK || 0) * 1024,
+      webui: kv.WEBUI || "vmoff", orb: kv.ORB === "1", orbApp: kv.ORBAPP === "1",
+    };
+    render();
+  } catch (e) { log("Couldn't read status: " + e.message, true); }
+  polling = false;
+}
+
+// ---- setup checklist ----
+function steps(s) {
+  const has = (tag) => s.installed.some((m) => m.name === tag || m.name === tag + ":latest");
+  const main = MODELS.find((m) => m.main), w = s.webui, verGood = verOk(s.ver);
+  return [
+    { name: "Homebrew", what: s.brew ? "Installs and updates the tools below" : "Package manager for the tools below. The installer opens in Terminal and asks for your Mac password.",
+      state: s.brew ? "ok" : "missing", act: s.brew ? null : { label: "Install in Terminal", fn: installBrew } },
+    { name: "Ollama", what: !s.ollama ? "Runs the models on this Mac" : verGood ? `Version ${s.ver || "installed"}` : `Version ${s.ver}; Claude Code needs ${MIN_VER.join(".")} or later`,
+      state: !s.ollama ? "missing" : verGood ? "ok" : "old",
+      act: !s.ollama ? (s.brew ? { label: "Install", fn: installOllama } : { need: "Needs Homebrew" }) : verGood ? null : { label: "Update", fn: upgradeOllama } },
+    { name: "Background service", what: s.plist ? `Ollama on ${HOSTPORT} only, ${CONTEXT / 1024}K context` : `Runs Ollama on ${HOSTPORT} only with ${CONTEXT / 1024}K context. Stops the Ollama menu-bar app or brew services if running, so they don't clash.`,
+      state: s.plist ? "ok" : "missing", act: s.plist ? null : s.ollama ? { label: "Create", fn: createService } : { need: "Needs Ollama" } },
+    { name: main.name, what: !s.up ? "Turn Ollama on to check" : has(main.tag) ? main.tag : `${main.tag}, about ${main.gb} GB download`,
+      state: !s.up ? "unknown" : has(main.tag) ? "ok" : "missing",
+      act: !s.up ? (s.plist ? { label: "Turn on to check", fn: turnOn } : { need: "Needs the service" }) : has(main.tag) ? null : { label: `Download ${main.gb} GB`, fn: () => pull(main.tag) } },
+    { name: "OrbStack", what: s.orbApp ? "Runs the Open WebUI container" : "Runs the Open WebUI container",
+      state: s.orbApp ? "ok" : "missing", act: s.orbApp ? null : s.brew ? { label: "Install", fn: installOrb } : { need: "Needs Homebrew" } },
+    { name: "Open WebUI", what: w === "true" || w === "false" ? `Container open-webui on localhost:${WEBUI_PORT}` : w === "missing" ? `Browser chat on localhost:${WEBUI_PORT}; first download is a few GB` : "Start OrbStack to check",
+      state: w === "true" || w === "false" ? "ok" : w === "missing" ? "missing" : "unknown",
+      act: w === "missing" ? { label: "Create", fn: createWebUI } : (w === "true" || w === "false") ? null : s.orbApp ? { label: "Start OrbStack", fn: startOrb } : { need: "Needs OrbStack" } },
+  ];
+}
+const CHIP = { ok: "✓", missing: "!", old: "!", unknown: "?" };
+
+function renderSetup(s) {
+  const list = steps(s);
+  stepActs = list.map((x) => x.act);
+  const core = list.slice(0, 4), todo = core.filter((x) => x.state === "missing" || x.state === "old").length;
+  const optional = list.slice(4).filter((x) => x.state === "missing").length;
+  $("#setupCard").hidden = false;
+  $("#setupSum").textContent = todo ? `${todo} step${todo > 1 ? "s" : ""} left` : optional ? "Ready · optional extras available" : "All set";
+  if (!setupOpened && todo) { $("#setupD").open = true; setupOpened = true; }
+  const lock = busy || !!job;
+  $("#steps").innerHTML = list.map((x, i) => {
+    const a = x.act;
+    const btn = !a ? "" : a.need ? `<span class="s empty" style="font-size:13px">${esc(a.need)}</span>` : `<button data-step="${i}" class="${x.state === "missing" || x.state === "old" ? "pri" : ""}" ${lock ? "disabled" : ""}>${esc(a.label)}</button>`;
+    return `${i === 4 ? '<div class="sec">Optional: browser chat</div>' : ""}<div class="step"><span class="ico ${x.state}" aria-label="${x.state}">${CHIP[x.state]}</span><span class="n"><b>${esc(x.name)}</b><small>${esc(x.what)}</small></span>${btn}</div>`;
+  }).join("");
+}
+
+function render() {
+  const s = st, used = s.running.reduce((a, m) => a + (m.size_vram || m.size || 0), 0);
+  const conflict = s.up && !s.loaded;
+  const pwr = $("#pwr");
+  pwr.disabled = busy || !s.plist;
+  pwr.classList.toggle("on", s.up);
+  pwr.classList.toggle("wait", busy || (s.loaded && !s.up));
+  $("#state").textContent = !s.plist ? (conflict ? "Another Ollama is on" : "Finish setup") : conflict ? "Another Ollama is on" : s.up ? "Ollama is on" : s.loaded ? "Starting…" : "Ollama is off";
+  $("#sub").textContent = conflict ? `Port ${HOSTPORT.split(":")[1]} is held by another Ollama (the Ollama app or brew services). Quit it so this switch controls the server.`
+    : !s.plist ? "Install what's missing below, then use the switch."
+    : s.up ? (s.running.length ? `${s.running.length} model loaded · ${gb(used)} in memory` : "Running, no model in memory (0 GB)")
+    : "Memory is free for other work";
+
+  renderSetup(s);
+
+  if (s.free != null && s.total) {
+    const llmPct = Math.min(100, (used / s.total) * 100), usedPct = 100 - s.free, other = Math.max(0, usedPct - llmPct);
+    const tight = s.free < 20;
+    $("#meter").innerHTML = `<i style="width:${llmPct}%;background:var(--sky)"></i><i style="width:${other}%;background:${tight ? "var(--hot)" : "var(--mute)"}"></i>`;
+    $("#legend").innerHTML = `<span><span class="dot" style="background:var(--sky)"></span>LLM <b>${gb(used)}</b></span>`
+      + `<span><span class="dot" style="background:${tight ? "var(--hot)" : "var(--mute)"}"></span>Everything else</span>`
+      + `<span>Free <b>${s.free}%</b> of ${gb(s.total)}${tight ? " · tight" : ""}</span>`;
+  }
+
+  // models: downloaded ones, then recommended ones not yet downloaded
+  const lock = busy || !!job, runNames = new Set(s.running.map((m) => m.name));
+  const fit = (bytes) => s.total && bytes > s.total * 0.6 ? '<span class="tag hot">tight fit</span>' : "";
+  $("#unload").disabled = lock || !s.running.length;
+  $("#pullBtn").disabled = lock || !s.plist;
+  const names = new Set(s.installed.map((m) => m.name));
+  const missing = MODELS.filter((m) => !names.has(m.tag) && !names.has(m.tag + ":latest"));
+  $("#models").innerHTML = !s.up ? `<div class="empty">${s.plist ? "Turn Ollama on to see and download models." : "Finish setup to download models."}</div>`
+    : s.installed.map((m, i) => {
+        const on = runNames.has(m.name);
+        return `<div class="model"><span class="n"><b>${esc(m.name)}</b></span>${on ? '<span class="tag">in memory</span>' : fit(m.size || 0)}<span class="s">${gb(m.size || 0)}</span><button data-i="${i}" data-act="${on ? "unload" : "load"}" ${lock ? "disabled" : ""}>${on ? "Unload" : "Load"}</button></div>`;
+      }).join("")
+    + (missing.length ? `<div class="sec">Recommended</div>` + missing.map((m) => {
+        const k = MODELS.indexOf(m);
+        return `<div class="model"><span class="n"><b>${esc(m.name)}</b><small>${esc(m.role)}</small></span><span class="s">~${m.gb} GB</span><button data-k="${k}" data-act="pull" ${lock ? "disabled" : ""}>Download</button></div>`;
+      }).join("") : "")
+    + (!s.installed.length && !missing.length ? `<div class="empty">No models downloaded.</div>` : "");
+
+  const w = s.webui;
+  $("#wsub").textContent = (w === "true" ? `Running at localhost:${WEBUI_PORT}` : w === "missing" ? "Not installed (see Setup)" : w === "unknown" ? "OrbStack is starting…" : w === "false" ? "Stopped" : s.orbApp ? "Stopped" : "Not installed (see Setup)")
+    + (s.orb ? " · OrbStack running" : s.orbApp ? " · OrbStack off" : "");
+  $("#wtog").textContent = w === "true" ? "Stop" : "Start";
+  $("#wtog").disabled = lock || w === "missing" || w === "unknown" || !s.orbApp;
+  $("#wopen").disabled = w !== "true";
+
+  $("#login").disabled = lock || !s.plist;
+  $("#login").checked = s.plist && s.login;
+  updateTray(used);
+}
+
+async function act(label, fn) {
+  if (busy || job) return;
+  busy = true; log(label); if (st) render();
+  try { const msg = await fn(); log(msg || "Done."); }
+  catch (e) { log(e.message, true); }
+  busy = false; await refresh();
+}
+
+// ---- long tasks: streamed into the task card ----
+let jRaf = 0;
+const jRender = () => { if (!jRaf) jRaf = requestAnimationFrame(() => { jRaf = 0; renderJob(); }); };
+function renderJob() {
+  const v = jobView; if (!v) { $("#jobCard").hidden = true; return; }
+  $("#jobCard").hidden = false;
+  $("#jTitle").textContent = v.title;
+  $("#jBtn").textContent = v.status === "running" ? "Cancel" : "Close";
+  $("#jAlt").hidden = !(v.status === "fail" && v.fallback);
+  const bar = $("#jBar"); bar.hidden = v.pct == null;
+  if (v.pct != null) bar.firstElementChild.style.width = (v.pct * 100).toFixed(1) + "%";
+  const n = $("#jNote"); n.textContent = v.note || ""; n.className = "jnote" + (v.status === "fail" ? " err" : "");
+  const pre = $("#jLog"), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+  pre.textContent = v.lines.slice(-80).join("\n");
+  pre.hidden = !v.lines.length;
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+}
+const clean = (line) => { const t = line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\x1b\][^\x07]*\x07/g, ""); const parts = t.split("\r"); return parts[parts.length - 1].trimEnd(); };
+
+function runJob(title, cmd, { input, onLine, fallback } = {}) {
+  return new Promise((resolve) => {
+    if (job) return resolve({ code: -1, error: "Another task is running." });
+    jobView = { title, lines: [], pct: null, note: "Keep this window open until it finishes; closing it stops the task.", status: "running", fallback };
+    let buf = "", done = false, error = null;
+    const add = (raw) => { const l = clean(raw); if (!l) return; if (onLine && onLine(l, jobView)) return; jobView.lines.push(l); if (jobView.lines.length > 400) jobView.lines.splice(0, 100); };
+    const feed = (chunk) => { buf += chunk; const parts = buf.split("\n"); buf = parts.pop(); parts.forEach(add); jRender(); };
+    const finish = (code) => {
+      if (done) return; done = true;
+      if (buf) add(buf); buf = "";
+      job = null; if (st) render();
+      resolve({ code, error });
+    };
+    let proc;
+    try { proc = D.childProcess.spawn("/bin/bash", ["-c", ENV + cmd]); }
+    catch (e) { error = e.message; return finish(null); }
+    job = { proc, cancelled: false };
+    if (st) render(); jRender();
+    proc.stdout.on("data", feed); proc.stderr.on("data", feed);
+    proc.on("close", (code) => finish(code));
+    proc.on("exit", (code) => setTimeout(() => finish(code), 1500));
+    proc.on("error", (e) => { error = e.message; finish(null); });
+    if (input != null) proc.stdin.write(input).then(() => proc.stdin.end()).catch(() => {});
+  });
+}
+function endJob(ok, note) { if (!jobView) return; jobView.status = ok ? "ok" : "fail"; jobView.note = note; if (ok) jobView.pct = jobView.pct != null ? 1 : null; jRender(); }
+
+async function task(title, cmd, okNote, opts = {}) {
+  const r = await runJob(title, cmd, opts);
+  const cancelled = jobView && jobView.cancelled;
+  const ok = r.code === 0 && !cancelled;
+  endJob(ok, ok ? okNote : cancelled ? "Cancelled." : (r.error || `Failed (exit ${r.code}). See the output above.`) + (opts.fallback ? " If it asked for a password, run it in Terminal instead." : ""));
+  await refresh();
+  return ok;
+}
+
+async function openInTerminal(name, cmd) {
+  const dir = await D.os.tmpdir();
+  const f = `${dir}/${name}.command`;
+  await D.fs.writeFile(f, `#!/bin/bash\n${ENV}\n${cmd}\necho\necho "Finished. You can close this window and go back to Local LLM Switch."\n`, "utf8");
+  const r = await sh(`chmod +x ${q(f)} && open -a Terminal ${q(f)}`);
+  if (r.code !== 0) throw new Error("Couldn't open Terminal: " + (r.stderr || r.stdout).slice(0, 200));
+}
+
+const installBrew = () => act("Opening the Homebrew installer in Terminal…", async () => {
+  await openInTerminal("install-homebrew", `/bin/bash -c "$(curl -fsSL ${BREW_URL})"`);
+  return "Follow the installer in Terminal (it asks for your Mac password). This window notices when Homebrew is ready.";
+});
+const installOllama = () => task("Installing Ollama", "brew install ollama", "Ollama installed. Next: create the background service.", { fallback: "brew install ollama" });
+const upgradeOllama = () => task("Updating Ollama", "brew upgrade ollama", "Ollama updated. Turn it off and on to use the new version.", { fallback: "brew upgrade ollama" });
+const installOrb = () => task("Installing OrbStack", "brew install --cask orbstack && open -ga OrbStack", "OrbStack installed. Finish its first-run window if it shows one, then create Open WebUI.", { fallback: "brew install --cask orbstack && open -a OrbStack" });
+const startOrb = () => act("Starting OrbStack…", async () => {
+  const r = await sh(WAIT_DOCKER, { timeout: 70000 });
+  if (r.code !== 0) throw new Error(r.stdout.trim() || "OrbStack didn't start.");
+  return "OrbStack is running.";
+});
+const createWebUI = () => task("Creating Open WebUI", `${WAIT_DOCKER}
+if docker ps -a --format '{{.Names}}' | grep -qx open-webui; then echo "open-webui already exists; starting it."; docker start open-webui; exit $?; fi
+${DOCKER_RUN}`, `Open WebUI is starting at localhost:${WEBUI_PORT}. Create the admin account on first visit.`);
+
+const xml = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const waitUp = `for i in $(seq 1 30); do curl -s --max-time 1 $API/api/version >/dev/null && exit 0; sleep 0.5; done; exit 1`;
+const createService = () => act("Creating the Ollama service…", async () => {
+  const home = await D.os.homedir();
+  const plist = `${home}/Library/LaunchAgents/${LABEL}.plist`, logs = `${home}/Library/Logs/ollama`;
+  if (await D.fs.exists(plist)) return "A service file already exists; left it as it is.";
+  const bin = st.ollama; if (!bin) throw new Error("Ollama isn't installed yet.");
+  await sh(`brew services stop ollama >/dev/null 2>&1; if pgrep -xq Ollama; then osascript -e 'quit app "Ollama"' >/dev/null 2>&1; sleep 2; fi; true`, { timeout: 30000 });
+  await D.fs.mkdir(`${home}/Library/LaunchAgents`, { recursive: true });
+  await D.fs.mkdir(logs, { recursive: true });
+  await D.fs.writeFile(plist, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${LABEL}</string>
+  <key>ProgramArguments</key>
+  <array><string>${xml(bin)}</string><string>serve</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>OLLAMA_HOST</key><string>${HOSTPORT}</string>
+    <key>OLLAMA_CONTEXT_LENGTH</key><string>${CONTEXT}</string>
+    <key>OLLAMA_KEEP_ALIVE</key><string>${KEEP_ALIVE}</string>
+    <key>OLLAMA_MAX_LOADED_MODELS</key><string>${MAX_LOADED}</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>${xml(logs)}/ollama.log</string>
+  <key>StandardErrorPath</key><string>${xml(logs)}/ollama.err.log</string>
+</dict>
+</plist>
+`, "utf8");
+  const lint = await sh(`plutil -lint "$P"`);
+  if (lint.code !== 0) throw new Error("The service file didn't validate: " + lint.stdout.slice(0, 200));
+  const r = await sh(`launchctl enable gui/$U/$L; launchctl bootstrap gui/$U "$P" 2>/dev/null; ${waitUp}`);
+  if (r.code !== 0) throw new Error("Service created, but Ollama didn't answer in 15 s. Check ~/Library/Logs/ollama/ollama.err.log");
+  return "Service created. Ollama is on and starts at login.";
+});
+
+async function pull(tag) {
+  if (job || busy) return;
+  const known = MODELS.find((m) => m.tag === tag), need = (known ? known.gb + 5 : 10) * 1073741824;
+  if (st.disk && st.disk < need) return log(`Not enough disk space: ${tag} needs about ${gb(need)} free and this Mac has ${gb(st.disk)}.`, true);
+  if (!st.up) {
+    if (!st.plist) return log("Create the background service first.", true);
+    await act("Starting Ollama…", startOllama);
+    if (!st?.up) return;
+  }
+  const layers = {};
+  let failed = null, success = false, lastStatus = "";
+  const ok = await task(`Downloading ${tag}`, `curl -sN -X POST $API/api/pull -d @-`, `${tag} is downloaded. Load it below.`, {
+    input: JSON.stringify({ model: tag, stream: true }),
+    onLine: (l, v) => {
+      const j = parseJ(l); if (!j) return false;
+      if (j.error) { failed = j.error; v.lines.push("Error: " + j.error); return true; }
+      if (j.status === "success") success = true;
+      if (j.digest && j.total) {
+        layers[j.digest] = { t: j.total, c: j.completed || 0 };
+        const t = Object.values(layers).reduce((a, x) => a + x.t, 0), c = Object.values(layers).reduce((a, x) => a + x.c, 0);
+        v.pct = t ? c / t : 0; v.note = `${gb(c)} of ${gb(t)} · keep this window open until it finishes`;
+      } else if (j.status && j.status !== lastStatus) { v.lines.push(j.status); }
+      if (j.status) lastStatus = j.status;
+      return true;
+    },
+  });
+  if (ok && (failed || !success)) { endJob(false, failed ? `Download failed: ${failed}` : "The download stopped before it finished. Try again; it resumes."); }
+}
+
+const post = (model, keep) => sh(`curl -s --max-time 170 -X POST $API/api/generate -d @-`, { input: JSON.stringify({ model, keep_alive: keep }), timeout: 180000 });
+
+async function startOllama() {
+  const r = await sh(`launchctl enable gui/$U/$L; launchctl bootstrap gui/$U "$P" 2>/dev/null; ${st.login ? "" : "launchctl disable gui/$U/$L;"} ${waitUp}`);
+  if (r.code !== 0) throw new Error("Ollama didn't answer in 15 s. Check ~/Library/Logs/ollama/ollama.err.log");
+  return "Ollama is on. Models load when you first use them.";
+}
+const turnOn = () => act("Starting Ollama…", startOllama);
+
+const unloadAll = () => act("Unloading models…", async () => {
+  for (const m of st.running) await post(m.name, 0);
+  return "Models unloaded. Ollama is still running (it uses almost no memory idle).";
+});
+
+function ask(others) {
+  return new Promise((res) => {
+    const d = $("#ask");
+    $("#askOthers").textContent = others.length
+      ? `Also running in OrbStack: ${others.join(", ")}. Stopping OrbStack stops these too.`
+      : "No other containers are running in it.";
+    d.hidden = false; $("#askNo").focus();
+    const done = (v) => { d.hidden = true; $("#askYes").onclick = $("#askNo").onclick = d.onkeydown = null; res(v); };
+    $("#askYes").onclick = () => done(true);
+    $("#askNo").onclick = () => done(false);
+    d.onkeydown = (e) => { if (e.key === "Escape") done(false); };
+  });
+}
+
+const turnOff = (fromTray = false) => act("Shutting down…", async () => {
+  const orbWasOn = st.orb;
+  for (const m of st.running) await post(m.name, 0).catch(() => {});
+  await sh("launchctl bootout gui/$U/$L 2>/dev/null; true");
+  if ($("#offui").checked && st.webui === "true") await sh("docker stop open-webui >/dev/null 2>&1; true", { timeout: 40000 });
+  if (!orbWasOn) return "Off. Memory is freed.";
+  log("Ollama is off. Waiting for your answer about OrbStack…");
+  const r = await sh(`docker ps --format '{{.Names}}' 2>/dev/null | grep -vx open-webui; true`, { timeout: 10000 }).catch(() => ({ stdout: "" }));
+  const others = r.stdout.split("\n").map((x) => x.trim()).filter(Boolean);
+  if (fromTray) await D.window.show().catch(() => {});
+  if (!(await ask(others))) return "Off. OrbStack is still running.";
+  log("Stopping OrbStack…");
+  await sh(`orb stop >/dev/null 2>&1 || osascript -e 'quit app "OrbStack"' >/dev/null 2>&1; true`, { timeout: 60000 });
+  return "Off. Ollama and OrbStack are stopped; memory is freed.";
+});
+
+const openUI = () => sh(`open http://localhost:${WEBUI_PORT}`).catch((e) => log(e.message, true));
+
+$("#pwr").onclick = () => (st.up || st.loaded ? turnOff() : turnOn());
+$("#unload").onclick = unloadAll;
+$("#wopen").onclick = openUI;
+$("#wtog").onclick = () => st.webui === "true"
+  ? act("Stopping Open WebUI…", async () => { await sh("docker stop open-webui", { timeout: 40000 }); return "Open WebUI stopped."; })
+  : act("Starting Open WebUI (starts OrbStack if needed)…", async () => {
+      const r = await sh(`${WAIT_DOCKER}; docker start open-webui`, { timeout: 80000 });
+      if (r.code !== 0) throw new Error("Couldn't start Open WebUI: " + (r.stderr || r.stdout || "OrbStack didn't come up").slice(0, 200));
+      return `Open WebUI is starting at localhost:${WEBUI_PORT} (give it ~10 s).`;
+    });
+$("#login").onchange = (e) => {
+  const on = e.target.checked;
+  act(on ? "Turning on start at login…" : "Turning off start at login…", async () => {
+    await sh(`launchctl ${on ? "enable" : "disable"} gui/$U/$L`);
+    return on ? "Ollama will start when you log in." : "Ollama won't start at login. Use the switch when you need it.";
+  });
+};
+$("#steps").onclick = (e) => {
+  const b = e.target.closest("button[data-step]"); if (!b) return;
+  const a = stepActs[+b.dataset.step]; if (a?.fn) a.fn();
+};
+$("#models").onclick = (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  if (b.dataset.act === "pull") { const m = MODELS[+b.dataset.k]; if (m) pull(m.tag); return; }
+  const m = st.installed[+b.dataset.i]; if (!m) return;
+  if (b.dataset.act === "unload") act(`Unloading ${m.name}…`, async () => { await post(m.name, 0); return `${m.name} unloaded.`; });
+  else act(`Loading ${m.name} (can take 20–60 s)…`, async () => {
+    if (st.running.length) for (const r of st.running) await post(r.name, 0);
+    const r = await post(m.name, KEEP_ALIVE);
+    if (r.code !== 0 || /error/i.test(r.stdout)) throw new Error("Load failed: " + (r.stdout || r.stderr).slice(0, 200));
+    return `${m.name} is in memory (unloads after ${KEEP_ALIVE.replace("m", "")} idle minutes).`;
+  });
+};
+const doPull = () => {
+  const name = $("#pullName").value.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._\-\/]*(:[A-Za-z0-9._\-]+)?$/.test(name)) return log("Enter a model name like gemma4:e4b or user/model:tag.", true);
+  $("#pullName").value = ""; pull(name);
+};
+$("#pullBtn").onclick = doPull;
+$("#pullName").onkeydown = (e) => { if (e.key === "Enter") doPull(); };
+$("#jBtn").onclick = () => {
+  if (job) { jobView.cancelled = true; job.proc.kill().catch(() => {}); }
+  else { jobView = null; renderJob(); }
+};
+$("#jAlt").onclick = () => {
+  const cmd = jobView?.fallback; if (!cmd) return;
+  openInTerminal("local-llm-task", cmd).then(() => log("Running in Terminal. This window notices when it's done."), (e) => log(e.message, true));
+  jobView = null; renderJob();
+};
+
+// ---- icons and menu bar ----
+function drawPower(size, bg, fg, lw) {
+  const c = document.createElement("canvas"); c.width = c.height = size; const x = c.getContext("2d");
+  if (bg) { x.fillStyle = bg; x.beginPath(); x.roundRect(0, 0, size, size, size * 0.22); x.fill(); }
+  x.strokeStyle = fg; x.lineWidth = lw; x.lineCap = "round";
+  const cx = size / 2, cy = size * 0.54, r = size * (bg ? 0.26 : 0.34);
+  x.beginPath(); x.arc(cx, cy, r, -Math.PI / 2 + 0.75, Math.PI * 1.5 - 0.75); x.stroke();
+  x.beginPath(); x.moveTo(cx, cy - r * 1.25); x.lineTo(cx, cy - r * 0.15); x.stroke();
+  return c.toDataURL("image/png");
+}
+let trayIcon = null, trayOk = false;
+function updateTray(used) {
+  if (!trayOk) return;
+  const on = st.up, sig = [on, st.loaded, st.running.length, used, st.webui, busy, !!job].join("|");
+  if (sig === traySig) return; traySig = sig;
+  D.tray.set({
+    icon: trayIcon,
+    title: on && used ? (used / 1073741824).toFixed(0) + "G" : "",
+    toolTip: job ? "Task running…" : on ? `Ollama on · ${gb(used)} in memory` : "Ollama off",
+    menu: [
+      { label: on ? `Ollama on · ${gb(used)}` : "Ollama off", enabled: false },
+      { type: "separator" },
+      { label: on || st.loaded ? "Shut down" : "Turn on", enabled: !busy && !job && st.plist, click: () => (on || st.loaded ? turnOff(true) : turnOn()) },
+      { label: "Unload models", enabled: !busy && !job && st.running.length > 0, click: unloadAll },
+      { label: "Open Open WebUI", enabled: st.webui === "true", click: openUI },
+      { type: "separator" },
+      { label: "Show window", click: () => D.window.show() },
+    ],
+  }).catch(() => { trayOk = false; });
+}
+
+async function start() {
+  await refresh();
+  setInterval(refresh, 5000);
+  if ((await D.permissions.state("menu-bar")) === "granted") {
+    trayIcon = drawPower(36, null, "#000", 3.4); trayOk = true; traySig = ""; if (st) render();
+  }
+}
+
+async function boot() {
+  const d = await claude.use("desktop");
+  D = d;
+  if (!d?.childProcess) {
+    D = null;
+    const gate = $("#gate");
+    const state = d?.install ? await d.install.state().catch(() => "unavailable") : "unavailable";
+    $("#state").textContent = "Runs as a Mac app";
+    $("#sub").textContent = "This switch installs and controls Ollama on your Mac, so it works only as an installed app.";
+    if (state === "available" || state === "installed") {
+      const b = document.createElement("button"); b.className = "pri";
+      const open = state === "installed" && d.install.open;
+      b.textContent = open ? "Open app" : "Install as app";
+      b.onclick = () => d.install[open ? "open" : "request"]().catch(console.error);
+      gate.appendChild(b);
+    } else gate.innerHTML = '<div class="sub">Open this artifact in the Claude desktop app and choose Install as app.</div>';
+    return;
+  }
+  D.app.dock.setIcon(drawPower(256, "#10223a", "#4fb3e8", 22)).catch(console.error);
+  D.window.setOptions({ titleBarStyle: "hiddenInset", dragHeight: 44, width: 420, height: 760, minWidth: 360, minHeight: 520 }).catch(console.error);
+
+  const plat = await D.os.platform().catch(() => "darwin");
+  if (plat !== "darwin") {
+    $("#state").textContent = "macOS only";
+    $("#sub").textContent = "This app sets up Ollama with macOS tools (Homebrew, launchd, OrbStack), so it doesn't run on this system.";
+    return;
+  }
+
+  const fa = await D.permissions.state("full-access");
+  if (fa === "granted") return start();
+  $("#state").textContent = "One-time permission";
+  $("#sub").textContent = fa === "unavailable" ? "Command access isn't available for this app right now." : "This app needs to run brew, launchctl, curl and docker to install and switch Ollama.";
+  if (fa === "unavailable") return;
+  const b = document.createElement("button"); b.className = "pri"; b.textContent = fa === "denied" ? "Open permissions" : "Allow access";
+  b.onclick = async () => {
+    try {
+      if (fa === "denied") await D.permissions.manage(); else await D.permissions.request(["full-access", "menu-bar"]);
+      if ((await D.permissions.state("full-access")) === "granted") { $("#gate").innerHTML = ""; start(); }
+    } catch (e) { log(e.message, true); }
+  };
+  $("#gate").appendChild(b);
+}
+boot();
+}
+</script>
+</body>
+</html>
