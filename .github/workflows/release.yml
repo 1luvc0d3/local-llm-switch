@@ -62,3 +62,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" "dist/LocalLLMSwitch-$VERSION.zip"
+
+      # Minor and major releases (X.Y.0) open their notes with the demo video, the same one the
+      # README embeds: the first github.com/user-attachments link in README.md. Patch releases
+      # keep the plain changelog.
+      - name: Add the demo video to minor and major release notes
+        if: endsWith(needs.release-please.outputs.version, '.0')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          video=$(grep -m1 -oE '^https://github\.com/user-attachments/assets/[0-9a-f-]+$' README.md || true)
+          if [ -z "$video" ]; then
+            echo "::warning::No demo video link in README.md; release notes left as they are"
+            exit 0
+          fi
+          notes=$(gh release view "$TAG" --json body -q .body)
+          if grep -qF "$video" <<<"$notes"; then
+            echo "The notes already show the demo video"
+            exit 0
+          fi
+          {
+            printf '%s\n\n' "$video"
+            printf '%s\n\n' "*The demo shows the real app's interface driven by a script; nothing was installed or downloaded to make it.*"
+            printf '%s\n' "$notes"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
