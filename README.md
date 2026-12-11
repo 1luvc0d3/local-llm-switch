@@ -112,6 +112,10 @@ docker rm -f open-webui; docker volume rm open-webui
 
 The status checks, checklist and download progress are unit-tested, and the app has been run against a Mac that already had everything installed. The install steps haven't been run on a clean Mac yet. Reports and pull requests are welcome.
 
+## Contributing
+
+Issues and pull requests are welcome. PR titles follow [Conventional Commits](https://www.conventionalcommits.org) (`fix: ...`, `feat: ...`), and CI runs the unit tests, the app build and a check against a real Ollama. [`CLAUDE.md`](CLAUDE.md) covers the layout, tests and rules for changes.
+
 ## License
 
 [MIT](LICENSE)

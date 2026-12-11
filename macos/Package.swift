@@ -13,5 +13,7 @@ let package = Package(
         // The SwiftUI app: window, menu bar item, process and network calls.
         .executableTarget(name: "LocalLLMSwitch", dependencies: ["SwitchCore"]),
         .testTarget(name: "SwitchCoreTests", dependencies: ["SwitchCore"]),
+        // `swift run switch-e2e`: checks the app's assumptions against a real Ollama (CI: e2e.yml).
+        .executableTarget(name: "switch-e2e", dependencies: ["SwitchCore"], path: "Sources/SwitchE2E"),
     ]
 )

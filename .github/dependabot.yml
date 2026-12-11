@@ -1,0 +1,18 @@
+# The Swift package has no dependencies, so only GitHub Actions are updated. PR titles use the
+# `ci(deps):` prefix so they pass the pr-title check and don't trigger a release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ['*']
+        update-types: [minor, patch]
+      actions-major:
+        patterns: ['*']
+        update-types: [major]

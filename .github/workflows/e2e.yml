@@ -1,0 +1,121 @@
+# End-to-end check against the real tools the app drives. The unit tests use canned strings;
+# this catches an Ollama API change (the JSON the app decodes), a status-script command that
+# stops working on current macOS, and upstream things the app hard-codes going away.
+#
+# - e2e: installs Ollama with Homebrew, runs `ollama serve`, then `swift run switch-e2e`, which
+#   pulls a small model, loads and unloads it the way the app does, and runs the status script.
+# - upstream: the recommended model tags, the Open WebUI image, the OrbStack cask and the
+#   Homebrew installer URL still exist.
+#
+# Runs nightly, on PRs and by hand. Scheduled failures open (or comment on) a `nightly-e2e`
+# issue; the next passing run closes it. `e2e result` is the summary job to make required later.
+name: Nightly E2E
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Ollama
+        run: |
+          brew install ollama
+          ollama -v || true
+
+      - name: Start Ollama
+        run: |
+          OLLAMA_HOST=127.0.0.1:11434 nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:11434/api/version && exit 0; sleep 1; done
+          echo "::error::Ollama didn't start"; exit 1
+
+      - name: End-to-end checks
+        working-directory: macos
+        run: swift run switch-e2e
+
+      - name: Ollama log
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/ollama.log" || true
+
+  upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Things the app hard-codes still exist
+        run: |
+          fail=0
+          check() { if "${@:2}"; then echo "| $1 | ✅ |" >> "$GITHUB_STEP_SUMMARY"; else echo "| $1 | ❌ |" >> "$GITHUB_STEP_SUMMARY"; echo "::error::$1"; fail=1; fi; }
+          echo -e "### Upstream\n\n| Check | Result |\n| --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          manifest() { # ollama registry: library models live under library/
+            local name="${1%%:*}" tag="${1#*:}"; [[ "$name" == */* ]] || name="library/$name"
+            curl -sf -o /dev/null -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' "https://registry.ollama.ai/v2/$name/manifests/$tag"; }
+          # The recommended models, read from Config.swift so this list can't drift.
+          for tag in $(grep -Eo 'tag: "[^"]+"' macos/Sources/SwitchCore/Config.swift | cut -d'"' -f2); do
+            check "Model $tag on registry.ollama.ai" manifest "$tag"
+          done
+          image=$(grep -Eo 'webUIImage = "[^"]+"' macos/Sources/SwitchCore/Config.swift | cut -d'"' -f2)
+          repo="${image#ghcr.io/}"; repo="${repo%%:*}"; ref="${image##*:}"
+          token=$(curl -sf "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
+          check "Image $image" curl -sf -o /dev/null -I -H "Authorization: Bearer $token" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/$repo/manifests/$ref"
+          check "OrbStack cask" curl -sf -o /dev/null https://formulae.brew.sh/api/cask/orbstack.json
+          check "Ollama formula" curl -sf -o /dev/null https://formulae.brew.sh/api/formula/ollama.json
+          check "Homebrew installer URL" curl -sf -o /dev/null -I \
+            "$(grep -Eo 'homebrewInstaller = "[^"]+"' macos/Sources/SwitchCore/Config.swift | cut -d'"' -f2)"
+          exit $fail
+
+  # The summary job. A skipped or cancelled run must not count as passing.
+  result:
+    name: e2e result
+    needs: [e2e, upstream]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          E2E: ${{ needs.e2e.result }}
+          UPSTREAM: ${{ needs.upstream.result }}
+        run: |
+          echo "e2e: $E2E, upstream: $UPSTREAM"
+          [ "$E2E" = success ] && [ "$UPSTREAM" = success ]
+
+  report:
+    needs: [e2e, upstream]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the nightly-e2e issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          E2E: ${{ needs.e2e.result }}
+          UPSTREAM: ${{ needs.upstream.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          existing=$(gh issue list -R "$REPO" --label nightly-e2e --state open --json number -q '.[0].number')
+          if [ "$E2E" = success ] && [ "$UPSTREAM" = success ]; then
+            if [ -n "$existing" ]; then gh issue close "$existing" -R "$REPO" --comment "Passing again: $RUN_URL"; fi
+            exit 0
+          fi
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" -R "$REPO" --body "Still failing (e2e: $E2E, upstream: $UPSTREAM): $RUN_URL"
+          else
+            gh label create nightly-e2e -R "$REPO" --color B60205 \
+              --description "Nightly end-to-end check against Ollama or upstream is failing" 2>/dev/null || true
+            gh issue create -R "$REPO" --label nightly-e2e \
+              --title "Nightly E2E failing" \
+              --body "The nightly check failed (e2e: $E2E, upstream: $UPSTREAM): $RUN_URL
+
+          Open the run's summary to see which checks failed. To reproduce the e2e part locally, see **Testing** in CLAUDE.md. This issue closes automatically when the nightly passes again."
+          fi
