@@ -18,31 +18,49 @@ private struct Card: ViewModifier {
 }
 extension View { func card() -> some View { modifier(Card()) } }
 
-struct ContentView: View {
+/// Where named controls sit, so the demo recorder can move its pointer to them. Costs nothing in the app.
+public struct DemoTargetKey: PreferenceKey {
+    public static let defaultValue: [String: Anchor<CGRect>] = [:]
+    public static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+extension View {
+    func demoTarget(_ id: String) -> some View { anchorPreference(key: DemoTargetKey.self, value: .bounds) { [id: $0] } }
+}
+
+public struct ContentView: View {
+    public init() {}
     @EnvironmentObject var state: AppState
 
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                PowerSection()
-                if state.system != nil {
-                    SetupSection()
-                    if state.job != nil { JobSection() }
-                    MemorySection()
-                    ModelsSection()
-                    WebUISection()
-                    SettingsSection()
+    public var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 12) {
+                    PowerSection().id("power")
+                    if state.system != nil {
+                        SetupSection().id("setup")
+                        if state.job != nil { JobSection().id("job") }
+                        MemorySection().id("memory")
+                        ModelsSection().id("models")
+                        WebUISection()
+                        SettingsSection()
+                    }
+                    if !state.message.isEmpty {
+                        Text(state.message)
+                            .font(.callout)
+                            .foregroundStyle(state.messageIsError ? Palette.hot : .secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(.horizontal, 4)
+                    }
                 }
-                if !state.message.isEmpty {
-                    Text(state.message)
-                        .font(.callout)
-                        .foregroundStyle(state.messageIsError ? Palette.hot : .secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 4)
-                }
+                .padding(16)
             }
-            .padding(16)
+            .onChange(of: state.demoScrollRequest) {
+                guard let id = state.demoScrollTarget else { return }
+                withAnimation(.easeInOut(duration: 0.6)) { proxy.scrollTo(id, anchor: id == "job" ? .bottom : .top) }
+            }
         }
         .frame(minWidth: 380, idealWidth: 440, minHeight: 520, idealHeight: 800)
     }
@@ -86,6 +104,7 @@ struct PowerSection: View {
             .buttonStyle(.plain)
             .disabled(state.locked || !state.serviceReady)
             .accessibilityLabel(state.isOn ? "Shut down Ollama" : "Turn on Ollama")
+            .demoTarget("power")
             .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { pulse = true } }
 
             Text(title).font(.system(size: 24, weight: .semibold))
@@ -164,11 +183,14 @@ struct StepRow: View {
             if let blocked = step.blockedBy {
                 Text(blocked).font(.callout).foregroundStyle(.secondary)
             } else if let action = step.action, let label = step.buttonTitle {
-                if step.needsWork {
-                    Button(label) { state.perform(action) }.buttonStyle(.borderedProminent).tint(Palette.sky).disabled(state.locked)
-                } else {
-                    Button(label) { state.perform(action) }.disabled(state.locked)
+                Group {
+                    if step.needsWork {
+                        Button(label) { state.perform(action) }.buttonStyle(.borderedProminent).tint(Palette.sky).disabled(state.locked)
+                    } else {
+                        Button(label) { state.perform(action) }.disabled(state.locked)
+                    }
                 }
+                .demoTarget("step.\(step.id)")
             }
         }
         .padding(.vertical, 8)
@@ -263,6 +285,7 @@ struct ModelsSection: View {
                 Text("Models").font(.headline)
                 Spacer()
                 Button("Unload All", action: state.unloadAll).disabled(state.locked || state.ollama.running.isEmpty)
+                    .demoTarget("unload-all")
             }
             if !state.ollama.up {
                 Text(state.serviceReady ? "Turn Ollama on to see and download models." : "Finish setup to download models.")
@@ -279,6 +302,7 @@ struct ModelsSection: View {
                         else if total > 0, Double(m.size ?? 0) > Double(total) * 0.6 { Tag(text: "tight fit", color: Palette.hot) }
                         Text(formatGB(m.size ?? 0)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
                         Button(on ? "Unload" : "Load") { on ? state.unload(m.name) : state.load(m.name) }.disabled(state.locked)
+                            .demoTarget("model.\(m.name)")
                     }
                     .padding(.vertical, 4)
                 }
@@ -293,6 +317,7 @@ struct ModelsSection: View {
                             Spacer()
                             Text("~\(m.gigabytes) GB").font(.callout).foregroundStyle(.secondary)
                             Button("Download") { state.pull(m.tag) }.disabled(state.locked)
+                                .demoTarget("pull.\(m.tag)")
                         }
                         .padding(.vertical, 4)
                     }
@@ -379,9 +404,10 @@ struct SettingsSection: View {
 
 // MARK: Menu bar
 
-struct MenuBarLabel: View {
+public struct MenuBarLabel: View {
+    public init() {}
     @EnvironmentObject var state: AppState
-    var body: some View {
+    public var body: some View {
         let used = state.ollama.usedBytes
         if state.isOn && used > 0 {
             Label(String(format: "%.0fG", Double(used) / 1_073_741_824), systemImage: "power.circle.fill").labelStyle(.titleAndIcon)
@@ -391,11 +417,12 @@ struct MenuBarLabel: View {
     }
 }
 
-struct MenuBarMenu: View {
+public struct MenuBarMenu: View {
+    public init() {}
     @EnvironmentObject var state: AppState
     @Environment(\.openWindow) private var openWindow
 
-    var body: some View {
+    public var body: some View {
         Text(state.job != nil ? "Task running: \(state.job!.title)" : state.isOn ? "Ollama on · \(formatGB(state.ollama.usedBytes))" : "Ollama off")
         Divider()
         Button(state.isOn || (state.system?.serviceLoaded ?? false) ? "Shut Down" : "Turn On", action: state.togglePower)

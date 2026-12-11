@@ -114,6 +114,8 @@ The status checks, checklist and download progress are unit-tested, and the app 
 
 ## Contributing
 
+The demo video is recorded from the real app views with scripted state: see [`demo/README.md`](demo/README.md).
+
 Issues and pull requests are welcome. PR titles follow [Conventional Commits](https://www.conventionalcommits.org) (`fix: ...`, `feat: ...`), and CI runs the unit tests, the app build and a check against a real Ollama. [`CLAUDE.md`](CLAUDE.md) covers the layout, tests and rules for changes.
 
 ## License

@@ -3,26 +3,37 @@ import SwiftUI
 import SwitchCore
 
 /// A long task shown in the task card: an install, a container download or a model download.
-struct Job {
-    enum Phase { case running, succeeded, failed }
-    var title: String
-    var lines: [String] = []
-    var fraction: Double?
-    var note = "Keep this app open until it finishes; quitting stops the task."
-    var phase: Phase = .running
-    var terminalFallback: String?
-    var cancelled = false
+public struct Job {
+    public enum Phase { case running, succeeded, failed }
+    public var title: String
+    public var lines: [String] = []
+    public var fraction: Double?
+    public var note = "Keep this app open until it finishes; quitting stops the task."
+    public var phase: Phase = .running
+    public var terminalFallback: String?
+    public var cancelled = false
+    public init(title: String, terminalFallback: String? = nil) { self.title = title; self.terminalFallback = terminalFallback }
 }
 
 @MainActor
-final class AppState: ObservableObject {
+public final class AppState: ObservableObject {
     @Published private(set) var system: SystemStatus?
     @Published private(set) var ollama = OllamaSnapshot.down
     @Published private(set) var busy = false
     @Published private(set) var message = ""
     @Published private(set) var messageIsError = false
-    @Published var job: Job?
+    @Published public internal(set) var job: Job?
     @Published var setupExpanded = false
+    /// Demo only: the section the window scrolls to, and a counter so the same section can be asked for again.
+    @Published private(set) var demoScrollTarget: String?
+    @Published private(set) var demoScrollRequest = 0
+
+    /// Scrolls the window to a section ("power", "setup", "job", "memory", "models"). Demo mode only.
+    public func demoScroll(to id: String) {
+        guard isDemo else { return }
+        demoScrollTarget = id
+        demoScrollRequest += 1
+    }
     @Published var stopWebUIOnShutdown: Bool {
         didSet { UserDefaults.standard.set(stopWebUIOnShutdown, forKey: "stopWebUIOnShutdown") }
     }
@@ -31,14 +42,31 @@ final class AppState: ObservableObject {
     private var refreshing = false
     private var expandedOnce = false
 
-    init() {
-        stopWebUIOnShutdown = UserDefaults.standard.object(forKey: "stopWebUIOnShutdown") as? Bool ?? true
+    /// When true, nothing runs: no polling, no commands. The demo recorder drives the state with `demo(...)`.
+    public let isDemo: Bool
+
+    public init(demo: Bool = false) {
+        isDemo = demo
+        stopWebUIOnShutdown = demo ? true : UserDefaults.standard.object(forKey: "stopWebUIOnShutdown") as? Bool ?? true
+        if demo { return }
         Task { [weak self] in
             while let self, !Task.isCancelled {
                 await self.refresh()
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
+    }
+
+    /// Sets state directly, for the demo recorder. Ignored outside demo mode.
+    public func demo(system: SystemStatus? = nil, ollama: OllamaSnapshot? = nil, busy: Bool? = nil,
+                     message: String? = nil, error: Bool = false, job: Job?? = nil, setupExpanded: Bool? = nil) {
+        guard isDemo else { return }
+        if let system { self.system = system }
+        if let ollama { self.ollama = ollama }
+        if let busy { self.busy = busy }
+        if let message { self.message = message; messageIsError = error }
+        if let job { self.job = job }
+        if let setupExpanded { self.setupExpanded = setupExpanded }
     }
 
     // MARK: Derived state
@@ -52,7 +80,7 @@ final class AppState: ObservableObject {
     var missingRecommended: [RecommendedModel] { ollama.up ? Config.models.filter { !ollama.has($0.tag) } : [] }
 
     func refresh() async {
-        guard !refreshing else { return }
+        guard !refreshing, !isDemo else { return }
         refreshing = true
         async let status = Shell.run(Scripts.status, timeout: 10)
         async let snap = OllamaClient.snapshot()
@@ -67,7 +95,7 @@ final class AppState: ObservableObject {
 
     /// Runs a quick action, one at a time, then refreshes.
     private func act(_ label: String, _ op: @escaping () async throws -> String) {
-        guard !locked else { return }
+        guard !locked, !isDemo else { return }
         busy = true
         say(label)
         Task {
@@ -146,7 +174,7 @@ final class AppState: ObservableObject {
     }
 
     func pull(_ tag: String) {
-        guard !locked, let sys = system else { return }
+        guard !locked, !isDemo, let sys = system else { return }
         guard isValidModelName(tag) else { return say("Enter a model name like gemma4:e4b or user/model:tag.", error: true) }
         let gb = Int64(Config.models.first { $0.tag == tag }?.gigabytes ?? 5) + 5
         let need = gb * 1_073_741_824
@@ -254,7 +282,7 @@ final class AppState: ObservableObject {
     // MARK: Long tasks
 
     private func runJob(_ title: String, _ script: String, done: String, fallback: String?) {
-        guard !locked else { return }
+        guard !locked, !isDemo else { return }
         job = Job(title: title, terminalFallback: fallback)
         let proc = StreamingProcess(script) { line in
             DispatchQueue.main.async {
