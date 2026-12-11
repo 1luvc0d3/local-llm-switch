@@ -58,7 +58,7 @@ Scheduled failures open a `nightly-e2e` issue that closes itself when a run pass
 
 ## Releases
 
-Don't bump versions or push tags by hand. On every push to `main`, release-please (`.github/workflows/release.yml`) keeps a `chore(main): release X.Y.Z` PR open, computed from the PR titles merged since the last release (`feat:` minor, `fix:`/`perf:` patch, `!` major). It bumps `version.txt` and `CHANGELOG.md`. Merging it tags `vX.Y.Z` and creates the GitHub release; the `build` job then runs the tests, builds the app at that version and attaches `LocalLLMSwitch-X.Y.Z.zip`. Release PRs always need a human.
+Don't bump versions or push tags by hand. On every push to `main`, release-please (`.github/workflows/release.yml`) keeps a `chore(main): release X.Y.Z` PR open, computed from the PR titles merged since the last release (`feat:` minor, `fix:`/`perf:` patch, `!` major). It bumps `version.txt` and `CHANGELOG.md`. Merging it tags `vX.Y.Z` and creates the GitHub release; the `build` job then runs the tests, builds the app at that version and attaches `LocalLLMSwitch-X.Y.Z.zip`. Release PRs always need a human. For minor and major releases (`X.Y.0`) the job also puts the demo video at the top of the release notes, using the first `github.com/user-attachments` link in `README.md`; patch releases keep the plain changelog.
 
 `RELEASE_PLEASE_TOKEN` is a fine-grained PAT for this repo only (Contents, Pull requests and Workflows: read & write). If it expires, release-please and the auto-merge sweep fail: rotate it.
 

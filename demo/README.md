@@ -50,3 +50,6 @@ ffmpeg -y -i demo/.out/local-llm-switch-demo.mp4 -c:v libx264 -preset slow -crf 
 ```
 
 then drag it into any comment or file editor on github.com and swap the new link into the README.
+
+The Release workflow reads that README link and puts the video at the top of every minor and major
+release's notes (`X.Y.0`), so updating the README is enough.
