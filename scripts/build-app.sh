@@ -10,7 +10,7 @@ command -v swift >/dev/null || { echo "Swift not found. Install the Xcode comman
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Local LLM Switch"
 EXEC="LocalLLMSwitch"
-VERSION="${VERSION:-0.1.0}"
+VERSION="${VERSION:-$(cat "$ROOT/version.txt")}"
 BUNDLE_ID="${BUNDLE_ID:-io.github.local-llm-switch}"
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"

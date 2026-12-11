@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
     # "edited" re-runs the PR title check when the title changes
@@ -14,11 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  # Unit tests, then the release build (bundle, icon, ad-hoc signature, zip).
+  # Unit tests, then the release build (bundle, icon, ad-hoc signature, zip). Releases: release.yml.
   test:
     runs-on: macos-15
-    permissions:
-      contents: write # to attach the zip to a release on tag pushes
     steps:
       - uses: actions/checkout@v7
 
@@ -31,19 +28,12 @@ jobs:
 
       - name: Build app
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="0.0.0-${GITHUB_SHA::7}"; fi
-          VERSION="$VERSION" ./scripts/build-app.sh
+          VERSION="$(cat version.txt)-${GITHUB_SHA::7}" ./scripts/build-app.sh
 
       - uses: actions/upload-artifact@v4
         with:
           name: LocalLLMSwitch
           path: dist/*.zip
-
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Local LLM Switch $GITHUB_REF_NAME" --generate-notes
 
   # PRs are squash-merged and the PR title becomes the commit on main. Skipped (and so passing)
   # outside pull_request events.
