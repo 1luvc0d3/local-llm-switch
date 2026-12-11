@@ -6,14 +6,13 @@ Two pieces, use either or both:
 
 | Piece | What it is |
 | --- | --- |
-| [`app/index.html`](app/index.html) | **Local LLM Switch**, a one-window Mac app that runs as an installed Claude desktop artifact. |
+| [`macos/`](macos) | **Local LLM Switch**, a native SwiftUI Mac app with a window and a menu bar item. |
 | [`scripts/setup-local-llm.sh`](scripts/setup-local-llm.sh) | A shell script that does the same setup from Terminal, plus `claude-local` aliases for Claude Code. |
 
 ## Requirements
 
-- macOS on Apple Silicon. 24 GB of memory is recommended for the default models.
+- macOS 14 Sonoma or later, on Apple Silicon. 24 GB of memory is recommended for the default models.
 - About 20 GB of free disk for one model, or 40 GB for both.
-- For the app: the [Claude desktop app](https://claude.ai/download), signed in.
 
 ## Local LLM Switch (the app)
 
@@ -22,7 +21,7 @@ Two pieces, use either or both:
 - **Setup checklist.** Checks for Homebrew, Ollama (0.14.0 or later), the background service, the daily model, OrbStack and Open WebUI. It installs each missing item when you click its button. Nothing is installed on launch.
 - **Power button.** Starts the Ollama service. Turning it off unloads models, stops the service and (optionally) Open WebUI, then asks before it stops OrbStack.
 - **Models.** Lists downloaded models with Load and Unload. Loading one model unloads the other first. Recommended models download with a progress bar, and you can download any other Ollama model by name.
-- **Memory meter and menu bar item.** Show how many GB the models use, with Shut down, Unload models and Open WebUI in the menu.
+- **Memory meter and menu bar item.** Show how many GB the models use. The menu has Shut Down, Unload Models, Open WebUI and Show Window, and keeps working after you close the window.
 
 ### How each prerequisite is installed
 
@@ -39,17 +38,38 @@ If a Homebrew step fails because it needs a password, the app offers **Run in Te
 
 ### Install it
 
-A Claude artifact can run commands on your Mac only if it belongs to your own Claude account or organization. A copy shared from someone else's account can't get that permission. So publish your own copy:
+1. Download `LocalLLMSwitch-<version>.zip` from [Releases](../../releases) and unzip it.
+2. Drag **Local LLM Switch** into Applications.
+3. Open it. The app isn't signed with an Apple Developer ID, so macOS blocks the first launch:
+   - Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Local LLM Switch, then confirm.
+   - Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Local LLM Switch.app"`
 
-1. Clone this repo.
-2. In [Claude Code](https://claude.com/claude-code) with the claude.ai artifacts connector, ask:
-   > Publish `app/index.html` as a new artifact titled "Local LLM Switch" and declare the `desktop` capability.
-3. Open the artifact in the Claude desktop app and choose **Install as app**.
-4. Open the installed app and click **Allow access** (command access plus a menu bar item). Each new version you publish asks again.
+You only do this once per version. If you'd rather not trust a downloaded binary, build it yourself (below); the result is identical.
+
+### Build from source
+
+Needs the Xcode command line tools (`xcode-select --install`). Full Xcode isn't required.
+
+```bash
+./scripts/build-app.sh                 # → dist/Local LLM Switch.app and dist/LocalLLMSwitch-0.1.0.zip
+cd macos && swift test                 # unit tests (status parsing, setup steps, download progress)
+VERSION=1.2.0 BUNDLE_ID=com.example.llmswitch ./scripts/build-app.sh
+```
+
+Pushing a tag like `v0.1.0` makes the GitHub Actions workflow build the zip and attach it to a release.
 
 ### Settings
 
-The constants at the top of the `<script type="module">` block set the service label, host and port, context length (16K), keep-alive (10 min), the Open WebUI port and image, and the recommended models. Change them before you publish.
+All settings live in [`macos/Sources/SwitchCore/Config.swift`](macos/Sources/SwitchCore/Config.swift): the service label, host and port, context length (16K), keep-alive (10 min), the Open WebUI port and image, and the recommended models. They match the setup script, so both manage the same service.
+
+### Code layout
+
+| Path | What's in it |
+| --- | --- |
+| `macos/Sources/SwitchCore/` | Settings, the fixed shell scripts, status parsing, the setup checklist and download progress. No UI; unit-tested. |
+| `macos/Sources/LocalLLMSwitch/` | The SwiftUI app: window, menu bar item, process runner and Ollama HTTP client. |
+| `scripts/build-app.sh` | Builds, bundles, ad-hoc signs and zips the app. |
+| `scripts/make-icon.swift` | Draws the app icon. |
 
 ## The setup script
 
@@ -76,7 +96,7 @@ The Qwen build is a community quantization, not an official Ollama tag. Treat it
 
 - Ollama has no authentication, so everything listens on `127.0.0.1` only. Don't change `OLLAMA_HOST` to `0.0.0.0`.
 - Open WebUI is published on `127.0.0.1:3000`, not `0.0.0.0`.
-- The app has full command access once you allow it. Its commands are fixed strings. Model names are sent to `curl` as JSON on stdin, never placed in a shell command line.
+- The app isn't sandboxed, because it runs `brew`, `launchctl` and `docker`. Its shell commands are fixed strings in `Config.swift`. Model names go to Ollama's HTTP API as JSON, never into a shell command.
 - `claude-local` sets `ANTHROPIC_API_KEY=""`, so local sessions can't fall through to paid API calls.
 
 ## Uninstall
@@ -90,7 +110,7 @@ docker rm -f open-webui; docker volume rm open-webui
 
 ## Status
 
-The app has been checked against stubbed command output. Its install paths haven't been run on a clean Mac yet. Reports and pull requests are welcome.
+The status checks, checklist and download progress are unit-tested, and the app has been run against a Mac that already had everything installed. The install steps haven't been run on a clean Mac yet. Reports and pull requests are welcome.
 
 ## License
 
