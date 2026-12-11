@@ -1,0 +1,15 @@
+{
+  "name": "local-llm-switch-demo",
+  "private": true,
+  "description": "Records the Local LLM Switch demo video",
+  "type": "module",
+  "scripts": {
+    "record": "node record.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}

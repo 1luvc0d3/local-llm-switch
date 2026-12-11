@@ -1,4 +1,5 @@
 import SwiftUI
+import SwitchApp
 
 @main
 struct LocalLLMSwitchApp: App {

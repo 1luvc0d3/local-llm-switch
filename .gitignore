@@ -3,3 +3,5 @@
 .build/
 .swiftpm/
 dist/
+demo/.out/
+demo/node_modules/

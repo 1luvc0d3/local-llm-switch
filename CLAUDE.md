@@ -11,8 +11,11 @@ Guidance for Claude Code (and other agents) working in this repository.
 | Path | What's in it |
 | --- | --- |
 | `macos/Sources/SwitchCore/` | Pure logic, no UI: `Config.swift` (every setting and every fixed shell script), `Status.swift` (status parsing, setup checklist, download progress, helpers) |
-| `macos/Sources/LocalLLMSwitch/` | The app: `AppState` (actions), `Shell` (process runner), `OllamaClient` (HTTP), `Views`, the `@main` app |
+| `macos/Sources/SwitchApp/` | The app's library: `AppState` (actions, plus a demo mode that runs nothing), `Shell` (process runner), `OllamaClient` (HTTP), `Views`, `DemoWindow` |
+| `macos/Sources/LocalLLMSwitch/` | The `@main` app: window and menu bar item |
 | `macos/Sources/SwitchE2E/` | `swift run switch-e2e`: checks against a real Ollama |
+| `macos/Sources/SwitchDemo/` | `swift run switch-demo`: renders the real views with scripted state into frames for the demo video |
+| `demo/` | The demo video pipeline (Node, Playwright, ffmpeg); see `demo/README.md` |
 | `macos/Tests/SwitchCoreTests/` | Swift Testing unit tests for SwitchCore |
 | `scripts/build-app.sh`, `scripts/make-icon.swift` | Build, bundle, icon, ad-hoc sign, zip |
 | `scripts/setup-local-llm.sh` | The Terminal setup script |
@@ -46,6 +49,7 @@ Scheduled failures open a `nightly-e2e` issue that closes itself when a run pass
 - A status the app can't check (Ollama off, OrbStack off) is `.unknown`, never `.missing`.
 - Keep `Config.swift` and `scripts/setup-local-llm.sh` in step (label, port, context, keep-alive, models, Docker flags).
 - Add or update unit tests in `macos/Tests/` for logic changes in SwitchCore.
+- Demo mode (`AppState(demo: true)`) must stay inert: every action and `refresh()` returns early, so the recorder can't run a command or call Ollama. `.demoTarget(...)` only marks where the demo pointer goes.
 
 ## Commits and PRs
 
