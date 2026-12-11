@@ -2,6 +2,10 @@
 
 Run open-weight LLMs on an Apple Silicon Mac with [Ollama](https://ollama.com), and control them from a small Mac app: install what's missing, download models, load and unload them, and shut everything down to get your memory back.
 
+[![Watch the 1-minute demo](docs/demo-poster.jpg)](docs/demo.mp4)
+
+*The demo shows the real app's interface driven by a script; nothing was installed or downloaded to make it. Recorded with [`demo/`](demo/README.md).*
+
 Two pieces, use either or both:
 
 | Piece | What it is |
@@ -113,8 +117,6 @@ docker rm -f open-webui; docker volume rm open-webui
 The status checks, checklist and download progress are unit-tested, and the app has been run against a Mac that already had everything installed. The install steps haven't been run on a clean Mac yet. Reports and pull requests are welcome.
 
 ## Contributing
-
-The demo video is recorded from the real app views with scripted state: see [`demo/README.md`](demo/README.md).
 
 Issues and pull requests are welcome. PR titles follow [Conventional Commits](https://www.conventionalcommits.org) (`fix: ...`, `feat: ...`), and CI runs the unit tests, the app build and a check against a real Ollama. [`CLAUDE.md`](CLAUDE.md) covers the layout, tests and rules for changes.
 

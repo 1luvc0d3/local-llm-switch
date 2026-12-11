@@ -37,3 +37,14 @@ Needs macOS 14+ with the Xcode command line tools, Node 22+ and `ffmpeg` (`brew 
 - `--assemble`: only re-join the existing clips.
 
 When the app's interface changes, re-record: the takes are the app's current views.
+
+## Publishing
+
+The README shows `docs/demo-poster.jpg` linking to `docs/demo.mp4`, a smaller copy of the video
+(GitHub serves repository files up to 100 MB, and READMEs can't play them inline). After
+re-recording, refresh it:
+
+```bash
+ffmpeg -y -i demo/.out/local-llm-switch-demo.mp4 -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p \
+  -c:a aac -b:a 128k -movflags +faststart docs/demo.mp4
+```
