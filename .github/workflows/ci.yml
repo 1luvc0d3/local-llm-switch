@@ -22,9 +22,8 @@ jobs:
       - name: Swift version
         run: swift --version
 
-      - name: Unit tests
-        working-directory: macos
-        run: swift test
+      - name: Checks
+        run: ./scripts/check.sh
 
       - name: Build app
         run: |
