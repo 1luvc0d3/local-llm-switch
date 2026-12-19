@@ -27,6 +27,7 @@ Needs the Xcode command line tools; full Xcode isn't required. Tests use Swift T
 ```bash
 cd macos && swift build          # debug build
 cd macos && swift test           # unit tests
+./scripts/check.sh               # unit tests + script syntax; CI runs this
 ./scripts/build-app.sh           # dist/Local LLM Switch.app + zip (VERSION=, BUNDLE_ID= to override)
 ```
 
